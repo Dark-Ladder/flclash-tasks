@@ -15,6 +15,10 @@ UPSTREAM_URL = os.environ.get(
     "UPSTREAM_URL",
     "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/script/tasks.scripts",
 )
+COOKIES_PLUGIN_URL = os.environ.get(
+    "COOKIES_PLUGIN_URL",
+    "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/cookies.plugin",
+)
 ENABLED_FILE = "enabled.txt"
 OUTPUT_FILE = "fmz200-tasks.plugin"
 
@@ -33,11 +37,31 @@ HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
 HEADER_SCRIPTS = """[Script]
 """
 
-# 部分任务脚本需要额外 MITM 域名才能配合 cookies 模块抓取凭证（如阿里云盘）
-HEADER_MITM = """
-[MITM]
-hostname = auth.alipan.com, auth.aliyundrive.com
-"""
+# 任务插件也需要一份 MITM hostname 白名单：与 cookies.plugin 的 [MITM] hostname 合并，
+# 再兜底加入阿里云盘 token 域名，避免 cookies 插件关闭后抓取域名缺失。
+def collect_mitm_hostnames() -> list:
+    hosts = ["auth.alipan.com", "auth.aliyundrive.com"]
+    try:
+        text = fetch(COOKIES_PLUGIN_URL)
+    except Exception as exc:  # 拉取失败时不阻塞任务插件生成
+        print(f"[warn] 拉取 cookies.plugin 的 MITM hostname 失败，仅保留默认域名: {exc}")
+        return hosts
+    in_mitm = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.lower() == "[mitm]":
+            in_mitm = True
+            continue
+        if in_mitm and line.startswith("["):
+            break
+        if in_mitm and line.lower().startswith("hostname"):
+            value = line.split("=", 1)[1] if "=" in line else ""
+            for host in value.split(","):
+                host = host.strip()
+                if host and host not in hosts:
+                    hosts.append(host)
+    return hosts
+
 
 CRON_RE = re.compile(r'^\s*cron\s+"([^"]+)"\s+(.*)$')
 SCRIPT_PATH_RE = re.compile(r'script-path\s*=\s*([^,\s]+)')
@@ -109,6 +133,7 @@ def main() -> int:
         )
         tags.append(tag)
 
+    mitm_hosts = collect_mitm_hostnames()
     os.makedirs(os.path.dirname(OUTPUT_FILE) or ".", exist_ok=True)
     with open(OUTPUT_FILE, "w", encoding="utf-8", newline="\n") as f:
         f.write(HEADER_PREFIX)
@@ -116,8 +141,9 @@ def main() -> int:
         f.write("\n")
         f.write(HEADER_SCRIPTS)
         f.write("\n".join(script_lines))
+        f.write("\n\n[MITM]\nhostname = ")
+        f.write(", ".join(mitm_hosts))
         f.write("\n")
-        f.write(HEADER_MITM)
 
     unknown = sorted(t for t in enabled if t not in set(tags))
     if unknown:
