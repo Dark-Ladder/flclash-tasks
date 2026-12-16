@@ -29,6 +29,7 @@ https://raw.githubusercontent.com/Dark-Ladder/flclash-tasks/main/fmz200-tasks.pl
 
 - `.github/workflows/sync.yml` 每 6 小时拉取一次 `fmz200/wool_scripts` 的 `Loon/script/tasks.scripts`；
 - `build.py` 生成 `[Argument]` 开关（`switch,false,true`）+ Loon Script v2 语法的 `[Script]` 行，通过 `enable=${task_N_enable}` 绑定；
+- 自动附带 `[MITM] hostname = auth.alipan.com, auth.aliyundrive.com`，用于配合 cookies 模块抓取阿里云盘凭证；
 - 也支持在 Actions 页面手动点击 `Run workflow`。
 
 > 公开仓库，请勿存放 Cookie / Token / 密码。Cookie 抓取仍由本地 `cookies.plugin`（用完即关）负责。
