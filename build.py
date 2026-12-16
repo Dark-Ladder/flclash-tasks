@@ -15,6 +15,10 @@ UPSTREAM_URL = os.environ.get(
     "UPSTREAM_URL",
     "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/script/tasks.scripts",
 )
+COOKIES_PLUGIN_URL = os.environ.get(
+    "COOKIES_PLUGIN_URL",
+    "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/cookies.plugin",
+)
 ENABLED_FILE = "enabled.txt"
 OUTPUT_FILE = "fmz200-tasks.plugin"
 
@@ -33,10 +37,29 @@ HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
 HEADER_SCRIPTS = """[Script]
 """
 
-# 任务插件自身的定时请求不经过 MITM；这里只保留阿里云盘抓取所需域名，
-# 不要把 cookies.plugin 的完整 hostname 列表复制进来，否则会导致无关 App 被解密而异常。
+# 任务插件附带 cookies.plugin 的 [MITM] hostname 域名列表，并兜底加入阿里云盘 token 域名。
 def collect_mitm_hostnames() -> list:
-    return ["auth.alipan.com", "auth.aliyundrive.com"]
+    hosts = ["auth.alipan.com", "auth.aliyundrive.com"]
+    try:
+        text = fetch(COOKIES_PLUGIN_URL)
+    except Exception as exc:
+        print(f"[warn] 拉取 cookies.plugin 的 MITM hostname 失败，仅保留默认域名: {exc}")
+        return hosts
+    in_mitm = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.lower() == "[mitm]":
+            in_mitm = True
+            continue
+        if in_mitm and line.startswith("["):
+            break
+        if in_mitm and line.lower().startswith("hostname"):
+            value = line.split("=", 1)[1] if "=" in line else ""
+            for host in value.split(","):
+                host = host.strip()
+                if host and host not in hosts:
+                    hosts.append(host)
+    return hosts
 
 
 CRON_RE = re.compile(r'^\s*cron\s+"([^"]+)"\s+(.*)$')
