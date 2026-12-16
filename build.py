@@ -33,6 +33,12 @@ HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
 HEADER_SCRIPTS = """[Script]
 """
 
+# 部分任务脚本需要额外 MITM 域名才能配合 cookies 模块抓取凭证（如阿里云盘）
+HEADER_MITM = """
+[MITM]
+hostname = auth.alipan.com, auth.aliyundrive.com
+"""
+
 CRON_RE = re.compile(r'^\s*cron\s+"([^"]+)"\s+(.*)$')
 SCRIPT_PATH_RE = re.compile(r'script-path\s*=\s*([^,\s]+)')
 TAG_RE = re.compile(r'tag\s*=\s*([^,]+)')
@@ -111,6 +117,7 @@ def main() -> int:
         f.write(HEADER_SCRIPTS)
         f.write("\n".join(script_lines))
         f.write("\n")
+        f.write(HEADER_MITM)
 
     unknown = sorted(t for t in enabled if t not in set(tags))
     if unknown:
