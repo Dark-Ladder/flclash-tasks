@@ -289,3 +289,6 @@ cron "22 15 0 * * *" then script("https://raw.githubusercontent.com/XidNDD/2020s
 cron "24 16 0 * * *" then script("https://raw.githubusercontent.com/XidNDD/2020scripts/master/wsxqSign.js") with enable=${task_138_enable}, tag="微商星球", timeout=300
 cron "22 16 0 * * *" then script("https://raw.githubusercontent.com/XidNDD/2020scripts/master/zscdbSign.js") with enable=${task_139_enable}, tag="追书畅读版", timeout=300
 cron "15 17 * * *" then script("https://raw.githubusercontent.com/ChuheGit/1/main/Script/jd_scripts/backUp/xmSports.js") with enable=${task_140_enable}, tag="小米运动", timeout=300
+
+[MITM]
+hostname = auth.alipan.com, auth.aliyundrive.com
