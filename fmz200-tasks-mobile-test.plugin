@@ -149,7 +149,7 @@ task_138_enable = switch,false,true,tag=微商星球-脚本开关
 task_139_enable = switch,false,true,tag=追书畅读版-脚本开关
 task_140_enable = switch,false,true,tag=小米运动-脚本开关
 [Script]
-cron "30 19 * * *" then script("https://gist.githubusercontent.com/Sliverkiss/33800a98dcd029ba09f8b6fc6f0f5162/raw/aliyun.js") with enable=${task_1_enable}, tag="阿里云盘签到", timeout=300
+cron "40 19 * * *" then script("https://gist.githubusercontent.com/Sliverkiss/33800a98dcd029ba09f8b6fc6f0f5162/raw/aliyun.js") with enable=${task_1_enable}, tag="阿里云盘签到", timeout=300
 cron "30 1,8,12,17 * * *" then script("https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/kuaishou/ks_fruit.js") with enable=${task_2_enable}, tag="快手果园", timeout=300
 cron "30 1,7,12,18,22 * * *" then script("https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/pinduoduo/pdd_guoyuan.js") with enable=${task_3_enable}, tag="拼多多果园", timeout=300
 cron "22 7 * * *" then script("https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/macat/macat_signin.js") with enable=${task_4_enable}, tag="马克喵签到", timeout=10
