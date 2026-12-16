@@ -1,0 +1,44 @@
+name: Sync fmz200 tasks plugin
+
+on:
+  schedule:
+    # 每 6 小时同步一次上游（GitHub Actions 使用 UTC 时间）
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - enabled.txt
+      - build.py
+      - .github/workflows/sync.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-fmz200-tasks
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Build plugin
+        run: python build.py
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fmz200-tasks.plugin
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: sync fmz200-tasks.plugin"
+            git push
+          fi
