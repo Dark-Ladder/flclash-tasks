@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """从 fmz200/wool_scripts 拉取 Loon 定时任务列表，包装成 FlClash 可导入的 Loon 插件。
 
-启用/关闭任务：编辑仓库根目录的 enabled.txt（一行一个任务 tag）。
-未在 enabled.txt 中出现的任务一律 enable=false。
+生成内容：
+- [Argument] 每个任务一个 switch 开关（默认值来自 enabled.txt）
+- [Script] 使用 Loon 3.5.1+ Script v2 语法，通过 enable=${task_N_enable} 绑定开关
 """
 import os
 import re
@@ -17,21 +18,25 @@ UPSTREAM_URL = os.environ.get(
 ENABLED_FILE = "enabled.txt"
 OUTPUT_FILE = "fmz200-tasks.plugin"
 
-HEADER = """#!name=fmz200定时任务合集(FlClash)
-#!desc=由 GitHub Actions 自动同步 fmz200/wool_scripts 的 tasks.scripts，并按 enabled.txt 开启指定任务
+HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
+#!desc=由 GitHub Actions 自动同步 fmz200/wool_scripts 的 tasks.scripts，每个任务带独立开关
 #!author=奶思
 #!homepage=https://github.com/fmz200/wool_scripts
 #!icon=https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/author/NaiSi_01.png
 #!raw-url=https://github.com/fmz200/wool_scripts/raw/main/Loon/script/tasks.scripts
 #!tg-channel=https://t.me/inaisi
 # 本文件由 build.py 自动生成，请勿直接编辑。
-# 任务开关：编辑 enabled.txt（一行一个任务 tag），提交后 Actions 会自动重新生成本插件。
-[Script]
+# FlClash 中每个任务显示为“参数”里的一个开关；默认值来自 enabled.txt。
+[Argument]
+"""
+
+HEADER_SCRIPTS = """[Script]
 """
 
 CRON_RE = re.compile(r'^\s*cron\s+"([^"]+)"\s+(.*)$')
+SCRIPT_PATH_RE = re.compile(r'script-path\s*=\s*([^,\s]+)')
 TAG_RE = re.compile(r'tag\s*=\s*([^,]+)')
-ENABLE_RE = re.compile(r'enable\s*=\s*(true|false)')
+TIMEOUT_RE = re.compile(r'timeout\s*=\s*(\d+)')
 
 
 def fetch(url: str) -> str:
@@ -53,50 +58,65 @@ def load_enabled() -> set:
     return result
 
 
-def normalize_cron_line(line: str, enabled: set) -> str:
-    line = line.strip()
-    m = CRON_RE.match(line)
-    if not m:
-        return line
-
-    # 修复上游偶发缺失 script-path= 前缀的行
-    if "script-path=" not in line:
-        line = re.sub(r'(cron\s+"[^"]+"\s+)(https?://\S+)', r'\1script-path=\2', line, count=1)
-
-    tm = TAG_RE.search(line)
-    tag = tm.group(1).strip() if tm else ""
-    is_enabled = "true" if tag and tag in enabled else "false"
-
-    if ENABLE_RE.search(line):
-        line = ENABLE_RE.sub(f"enable={is_enabled}", line, count=1)
-    else:
-        line = line + f", enable={is_enabled}"
-    return line
-
-
 def main() -> int:
     enabled = load_enabled()
     src = fetch(UPSTREAM_URL)
-    out_lines = []
-    tags = []
-    for raw in src.splitlines():
-        if raw.lstrip().startswith("cron "):
-            line = normalize_cron_line(raw, enabled)
-            out_lines.append(line)
-            m = TAG_RE.search(line)
-            if m:
-                tags.append(m.group(1).strip())
 
+    arg_lines = []
+    script_lines = []
+    tags = []
+    tag_counts = {}
+    idx = 0
+
+    for raw in src.splitlines():
+        if not raw.lstrip().startswith("cron "):
+            continue
+        m = CRON_RE.match(raw.strip())
+        if not m:
+            continue
+        expr, rest = m.group(1), m.group(2)
+        # 兼容上游偶发缺少 script-path= 前缀的行
+        if "script-path=" not in rest:
+            rest = re.sub(r'^(https?://\S+)', r'script-path=\1', rest.strip(), count=1)
+        pm = SCRIPT_PATH_RE.search(rest)
+        tm = TAG_RE.search(rest)
+        if not pm or not tm:
+            continue
+        script_path = pm.group(1)
+        tag = tm.group(1).strip()
+        tmo = TIMEOUT_RE.search(rest)
+        timeout = tmo.group(1) if tmo else "300"
+
+        idx += 1
+        arg = f"task_{idx}_enable"
+        tag_counts[tag] = tag_counts.get(tag, 0) + 1
+        label = f"{tag}-脚本开关"
+        if tag_counts[tag] > 1:
+            label = f"{tag}-{tag_counts[tag]}-脚本开关"
+
+        is_enabled = tag in enabled
+        # 沿用 blockAds.plugin 在 FlClash 中可正确渲染的写法：switch,<默认值>,<另一值>,tag=...
+        default_pair = "true,false" if is_enabled else "false,true"
+        arg_lines.append(f"{arg} = switch,{default_pair},tag={label}")
+        script_lines.append(
+            f'cron "{expr}" then script("{script_path}") with enable=${{{arg}}}, tag="{tag}", timeout={timeout}'
+        )
+        tags.append(tag)
+
+    os.makedirs(os.path.dirname(OUTPUT_FILE) or ".", exist_ok=True)
     with open(OUTPUT_FILE, "w", encoding="utf-8", newline="\n") as f:
-        f.write(HEADER)
-        f.write("\n".join(out_lines))
+        f.write(HEADER_PREFIX)
+        f.write("\n".join(arg_lines))
+        f.write("\n")
+        f.write(HEADER_SCRIPTS)
+        f.write("\n".join(script_lines))
         f.write("\n")
 
     unknown = sorted(t for t in enabled if t not in set(tags))
     if unknown:
         print("[warn] enabled.txt 中这些 tag 在任务列表中不存在: " + ", ".join(unknown))
 
-    print(f"wrote {OUTPUT_FILE}: {len(out_lines)} tasks, enabled={len(enabled & set(tags))}")
+    print(f"wrote {OUTPUT_FILE}: {len(script_lines)} tasks, enabled={len(enabled & set(tags))}")
     return 0
 
 
