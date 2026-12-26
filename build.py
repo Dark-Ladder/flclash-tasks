@@ -18,6 +18,20 @@ UPSTREAM_URL = os.environ.get(
 ENABLED_FILE = "enabled.txt"
 OUTPUT_FILE = "fmz200-tasks.plugin"
 
+# 广告拦截模块：上游 blockAds.plugin 的 [Rule] 里硬编码了
+# DEST-PORT,4480/4483/9102,REJECT-NO-DROP，会拦截 B 站 PCDN 视频流
+# （例如 *.edge.mountaintoys.cn:4483），导致部分视频停在 00:00/00:00。
+# 同步上游时在端口拒绝规则前插入一条域名放行规则，避免视频被误杀。
+BLOCKADS_UPSTREAM_URL = os.environ.get(
+    "BLOCKADS_UPSTREAM_URL",
+    "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/blockAds.plugin",
+)
+BLOCKADS_OUTPUT_FILE = "fmz200-blockAds.plugin"
+BLOCKADS_ALLOW_RULE = "DOMAIN-SUFFIX,mountaintoys.cn,DIRECT"
+BLOCKADS_PCDN_PORT_RE = re.compile(
+    r"^\s*(?:DEST|DST)-PORT\s*,\s*(?:4480|4483|9102)\s*,", re.IGNORECASE
+)
+
 HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
 #!desc=由 GitHub Actions 自动同步 fmz200/wool_scripts 的 tasks.scripts，每个任务带独立开关
 #!author=奶思
@@ -64,6 +78,43 @@ def load_enabled() -> set:
                 continue
             result.add(line)
     return result
+
+
+def build_block_ads_plugin() -> None:
+    """同步上游 blockAds.plugin，并在 PCDN 端口拦截前放行 B 站 PCDN 媒体域名。"""
+    src = fetch(BLOCKADS_UPSTREAM_URL)
+    lines = src.splitlines()
+
+    already_allowed = any(line.strip() == BLOCKADS_ALLOW_RULE for line in lines)
+    if already_allowed:
+        out = src if src.endswith("\n") else src + "\n"
+        status = "already has allow rule"
+    else:
+        in_rules = False
+        insert_at = None
+        for i, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                in_rules = stripped.lower() == "[rule]"
+                continue
+            if in_rules and BLOCKADS_PCDN_PORT_RE.match(line):
+                insert_at = i
+                break
+
+        if insert_at is None:
+            out = src if src.endswith("\n") else src + "\n"
+            status = "WARN: DEST-PORT 4480/4483/9102 rule not found; copied upstream unchanged"
+        else:
+            lines[insert_at:insert_at] = [
+                "# FlClash fix: allow Bilibili PCDN media on mountaintoys.cn before DEST-PORT reject rules",
+                BLOCKADS_ALLOW_RULE,
+            ]
+            out = "\n".join(lines) + "\n"
+            status = f"inserted allow rule before line {insert_at + 1}"
+
+    with open(BLOCKADS_OUTPUT_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(out)
+    print(f"wrote {BLOCKADS_OUTPUT_FILE}: {len(out.splitlines())} lines, {status}")
 
 
 def main() -> int:
@@ -128,6 +179,7 @@ def main() -> int:
         print("[warn] enabled.txt 中这些 tag 在任务列表中不存在: " + ", ".join(unknown))
 
     print(f"wrote {OUTPUT_FILE}: {len(script_lines)} tasks, enabled={len(enabled & set(tags))}")
+    build_block_ads_plugin()
     return 0
 
 
