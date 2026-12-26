@@ -15,10 +15,6 @@ UPSTREAM_URL = os.environ.get(
     "UPSTREAM_URL",
     "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/script/tasks.scripts",
 )
-COOKIES_PLUGIN_URL = os.environ.get(
-    "COOKIES_PLUGIN_URL",
-    "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/cookies.plugin",
-)
 ENABLED_FILE = "enabled.txt"
 OUTPUT_FILE = "fmz200-tasks.plugin"
 
@@ -37,29 +33,12 @@ HEADER_PREFIX = """#!name=fmz200定时任务合集(FlClash)
 HEADER_SCRIPTS = """[Script]
 """
 
-# 任务插件附带 cookies.plugin 的 [MITM] hostname 域名列表，并兜底加入阿里云盘 token 域名。
+# 任务插件只生成 cron 任务，不需要 MITM 解密任何 App 的 HTTPS 流量。
+# 不要把 cookies.plugin 的整份 [MITM] hostname 复制过来：其中包含 *.bilibili.com 等通配符，
+# 启用任务模块后会触发 B 站 App 的 TLS 解密/证书固定冲突，导致视频无法正常播放。
+# Cookie/Token 抓取域名由 cookies.plugin 自己维护，这里只保留阿里云盘 token 域名作为最小兜底。
 def collect_mitm_hostnames() -> list:
-    hosts = ["auth.alipan.com", "auth.aliyundrive.com"]
-    try:
-        text = fetch(COOKIES_PLUGIN_URL)
-    except Exception as exc:
-        print(f"[warn] 拉取 cookies.plugin 的 MITM hostname 失败，仅保留默认域名: {exc}")
-        return hosts
-    in_mitm = False
-    for raw in text.splitlines():
-        line = raw.strip()
-        if line.lower() == "[mitm]":
-            in_mitm = True
-            continue
-        if in_mitm and line.startswith("["):
-            break
-        if in_mitm and line.lower().startswith("hostname"):
-            value = line.split("=", 1)[1] if "=" in line else ""
-            for host in value.split(","):
-                host = host.strip()
-                if host and host not in hosts:
-                    hosts.append(host)
-    return hosts
+    return ["auth.alipan.com", "auth.aliyundrive.com"]
 
 
 CRON_RE = re.compile(r'^\s*cron\s+"([^"]+)"\s+(.*)$')
